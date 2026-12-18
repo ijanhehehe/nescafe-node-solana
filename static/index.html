@@ -1,0 +1,122 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NESCAFÉ Rewards</title>
+<style>
+:root{--r:#e2001a}*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#f4f4f4;color:#111}
+nav{display:flex;flex-wrap:wrap;gap:4px;align-items:center;background:#111;padding:8px;position:sticky;top:0}nav b{color:var(--r);padding:0 10px;font-size:1.1rem}
+nav button{background:none;border:0;color:#fff;padding:8px 12px;border-radius:6px;cursor:pointer}nav button.on{background:var(--r)}
+main{max-width:900px;margin:auto;padding:14px}.c{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px #0002}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.big{font-size:2rem;font-weight:700;color:var(--r)}
+button.b{background:var(--r);color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}button.b:disabled{opacity:.5}button.s{background:#eee;border:0;border-radius:8px;padding:6px 10px;cursor:pointer}
+input,textarea{width:100%;padding:9px;margin:4px 0;border:1px solid #ccc;border-radius:8px;font:inherit}.w{background:#fff3cd;padding:8px;border-radius:8px;font-size:.85rem}
+.e{color:var(--r)}.ok{color:#0a7d2c}.tag{font-size:.72rem;padding:2px 8px;border-radius:99px;background:#eee}.sim{background:#fff3cd}.on-c{background:#d6f5de}
+.m{padding:10px;border-radius:12px;margin:6px 0;white-space:pre-wrap}.me{background:var(--r);color:#fff;margin-left:18%}.ai{background:#eee;margin-right:18%}
+.row{padding:8px 0;border-bottom:1px solid #eee;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}small{color:#666}h3{margin:.2em 0 .6em}
+#toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:10px;display:none;max-width:90%}
+</style></head><body><div id="app"></div><div id="toast"></div>
+<script src="/vendor/solana-web3.min.js"></script>
+<script>
+const $=(s)=>document.querySelector(s), esc=(s)=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const S={token:localStorage.getItem("nr_token"),me:null,info:null,tab:"home",chat:[],admin:null,pk:null};
+const EXP=(s)=>`https://explorer.solana.com/tx/${s}?cluster=devnet`, rp=(n)=>"Rp"+Number(n).toLocaleString("id-ID"), tgl=(d)=>new Date(d).toLocaleDateString("id-ID");
+function toast(m,err){const t=$("#toast");t.textContent=m;t.style.background=err?"#e2001a":"#111";t.style.display="block";clearTimeout(t._t);t._t=setTimeout(()=>t.style.display="none",3500)}
+async function api(p,method="GET",body){const r=await fetch("/api"+p,{method,headers:{"Content-Type":"application/json",...(S.token?{Authorization:"Bearer "+S.token}:{})},body:body&&JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));if(!r.ok){if(r.status===401&&S.token){logout(true)}throw new Error(j.error||"Gagal")}return j}
+const act=async(fn,ok)=>{try{await fn();ok&&toast(ok)}catch(e){toast(e.message,1)}};
+function logout(){localStorage.removeItem("nr_token");S.token=null;S.me=null;S.admin=null;render()}
+async function boot(){try{S.info=await api("/info")}catch{}if(S.token){try{S.me=await api("/me")}catch{}}render()}
+async function refresh(){S.me=await api("/me");S.info=await api("/info");if(S.me.user.role==="admin"&&S.tab==="admin")S.admin=await api("/admin/data");render()}
+const statusTag=(t)=>t.signature?`<span class="tag on-c">Tercatat Devnet</span> <a href="${EXP(t.signature)}" target="_blank">Explorer</a>`:`<span class="tag sim">SIMULASI – BELUM TERCATAT DI BLOCKCHAIN</span>`;
+
+function login(){const reg=S.reg;return `<main><div class="c"><h2 style="color:var(--r)">NESCAFÉ Rewards</h2><p>Program loyalitas pelanggan (prototype, data dummy, Solana Devnet).</p>
+${reg?'<input id="n" placeholder="Nama lengkap">':""}<input id="em" placeholder="Email"><input id="pw" type="password" placeholder="Password (min. 6)">
+<button class="b" onclick="doAuth()">${reg?"Daftar":"Masuk"}</button> <button class="s" onclick="S.reg=!S.reg;render()">${reg?"Sudah punya akun":"Daftar baru"}</button></div>
+<div class="c"><h3>Cek bukti transaksi poin</h3><input id="vr" placeholder="Kode transaksi, mis. NR-1A2B3C4D"><button class="s" onclick="doVerify()">Cek</button><div id="vres"></div></div>
+<div class="c"><h3>Promosi</h3>${(S.info?.promos||[]).map(p=>`<p><b>${esc(p.title)}</b> – ${esc(p.description)}</p>`).join("")||"Belum ada promosi."}</div></main>`}
+function doAuth(){act(async()=>{const r=await api(S.reg?"/register":"/login","POST",{name:$("#n")?.value,email:$("#em").value,password:$("#pw").value});
+  S.token=r.token;localStorage.setItem("nr_token",r.token);S.tab="home";await refresh()})}
+function doVerify(){act(async()=>{try{const r=await api("/verify/"+encodeURIComponent($("#vr").value.trim()));
+  $("#vres").innerHTML=`<p><b>${esc(r.ref)}</b> · ${esc(r.jenis)} ${r.poin>0?"+":""}${r.poin} poin · ${tgl(r.tanggal)}<br>${r.signature?`<a href="${EXP(r.signature)}" target="_blank">${esc(r.label)}</a>`:`<span class="tag sim">${esc(r.label)}</span>`}</p>`}catch(e){$("#vres").innerHTML=`<p class="e">${esc(e.message)}</p>`}})}
+
+function home(){const m=S.me,t=m.transactions,wk=Date.now()-7*864e5,mo=Date.now()-30*864e5,sum=(a)=>t.filter(x=>x.points>0&&Date.parse(x.created_at)>a).reduce((s,x)=>s+x.points,0);
+return `<div class="g"><div class="c">Total poin<div class="big">${m.balance}</div><button class="s" style="margin-top:6px" onclick="S.tab='wl';render()">Tukar ke SOL →</button></div><div class="c">Poin minggu ini<div class="big">${sum(wk)}</div></div><div class="c">Poin bulan ini<div class="big">${sum(mo)}</div></div>
+<div class="c">Wallet<div><b>${m.user.wallet_verified?"Terverifikasi":"Belum terhubung"}</b></div></div></div>
+<div class="c"><h3>Promosi</h3>${S.info.promos.map(p=>`<p><b>${esc(p.title)}</b> – ${esc(p.description)}</p>`).join("")||"Belum ada promosi."}</div>
+<div class="c"><h3>Cara mendapatkan poin</h3><p>Setiap pembelian Rp1.000 = 1 poin, diberikan setelah admin memverifikasi pembelian.</p></div>
+<div class="c"><h3>Histori transaksi</h3>${["semua","masuk","keluar"].map(f=>`<button class="s" onclick="S.f='${f}';render()">${f}</button> `).join("")}
+${t.filter(x=>!S.f||S.f==="semua"||x.type===S.f).map(x=>`<div class="row"><div>${tgl(x.created_at)} · ${esc(x.description)} · <b>${x.points>0?"+":""}${x.points}</b><br><small>Kode: ${x.ref}</small> ${statusTag(x)}</div>
+${!x.signature&&m.user.wallet_verified?`<button class="s" onclick="anchor('${x.id}','${x.ref}')">Catat ke Devnet</button>`:""}</div>`).join("")||"<p>Belum ada transaksi.</p>"}</div>`}
+
+function rewards(){return `<div class="g">${S.info.rewards.map(r=>`<div class="c"><b>${esc(r.name)}</b><p>${esc(r.description)}</p><p>${r.points_required} poin · stok ${r.stock}</p>
+<button class="b" ${r.stock<1||S.me.balance<r.points_required?"disabled":""} onclick="redeem('${r.id}')">Tukarkan</button></div>`).join("")}</div>
+<div class="c"><h3>Status penukaran saya</h3>${S.me.redemptions.map(r=>`<div class="row"><span>${esc(r.reward_name)} · ${r.points_used} poin</span><span class="tag">${r.status}</span></div>`).join("")||"Belum ada penukaran."}</div>`}
+function redeem(id){if(confirm("Tukarkan poin untuk hadiah ini?"))act(async()=>{await api("/redeem","POST",{rewardId:id});await refresh()},"Penukaran diajukan (menunggu)")}
+
+const prov=()=>window.phantom?.solana||window.solana;
+function wallet(){const u=S.me.user,si=S.solInfo||S.info?.solana||{};
+const rate=si.sol_per_100_points||0.01,minP=si.min_claim_points||10;
+if(!S.solInfo&&S.token){api("/solana/info").then(r=>{S.solInfo=r;if(S.tab==="wl")render()}).catch(()=>{})}
+return `<div class="c"><h3>Phantom Wallet</h3><p class="w">Jaringan: <b>SOLANA DEVNET</b>. Aplikasi ini tidak pernah meminta seed phrase atau private key. Anda hanya menandatangani pesan verifikasi.</p>
+<p>Status: <b>${u.wallet_verified?"Terverifikasi":S.pk?"Terhubung (belum diverifikasi)":"Belum terhubung"}</b></p><p style="word-break:break-all">${esc(u.wallet||S.pk||"-")}</p>
+${si.user_sol!=null?`<p>Saldo Wallet (Devnet): <b>${si.user_sol.toFixed(6)} SOL</b></p>`:""}
+<button class="b" onclick="connect()">Connect Phantom</button> <button class="b" ${S.pk&&!u.wallet_verified?"":"disabled"} onclick="linkWallet()">Verifikasi (tanda tangan pesan)</button>
+<button class="s" onclick="disconnect()">Disconnect</button></div>
+<div class="c"><h3>Tukar Poin ke SOL (Solana Devnet)</h3>
+<p>Alur Blockchain: <b>Pembelian → Poin → SOL Devnet</b>. Nilai tukar: <b>100 poin = ${rate} SOL</b> (min. ${minP} poin).</p>
+<p>Saldo poin Anda: <b>${S.me.balance} poin</b> (setara <b>${((S.me.balance/100)*rate).toFixed(6)} SOL</b>)</p>
+${si.configured?`<p><small>Treasury: ${esc(si.treasury_wallet||"-")} ${si.treasury_sol!=null?`· Saldo: ${si.treasury_sol.toFixed(4)} SOL`:""}</small></p>`:`<p class="w">Treasury Wallet belum aktif. Jalankan <code>node scripts/generate-treasury.js</code>, isi SOL dari faucet.solana.com, lalu tempel <code>SOLANA_TREASURY_SECRET_B58</code> di file <code>.env</code>.</p>`}
+<input id="claim_pts" type="number" min="${minP}" max="${S.me.balance}" value="${Math.max(minP,Math.min(S.me.balance,100))}" placeholder="Jumlah poin" oninput="const v=Number(this.value||0);$('#claim_est').textContent=((v/100)*${rate}).toFixed(6)+' SOL'">
+<p><small>Estimasi diterima: <b id="claim_est">${((Math.max(minP,Math.min(S.me.balance,100))/100)*rate).toFixed(6)} SOL</b></small></p>
+<button class="b" ${u.wallet_verified&&S.me.balance>=minP&&si.configured?"":"disabled"} onclick="claimSol()">Tukar Poin ke SOL Devnet</button>
+<div id="claim_res" style="margin-top:8px"></div></div>`}
+function claimSol(){const pts=Number($("#claim_pts")?.value||0);if(!pts)return;if(!confirm("Tukar "+pts+" poin menjadi SOL Devnet ke wallet Phantom Anda?"))return;
+act(async()=>{const r=await api("/solana/claim","POST",{points:pts});S.solInfo=null;
+await refresh();const el=$("#claim_res");if(el)el.innerHTML=`<p class="ok">Berhasil kirim <b>${r.sol_sent} SOL</b>! <a href="${r.explorer}" target="_blank">Lihat di Solana Explorer</a></p>`},"Berhasil ditukar ke SOL Devnet")}
+function connect(){act(async()=>{const p=prov();if(!p)throw new Error("Phantom belum terpasang. Pasang dari phantom.app lalu refresh.");S.pk=(await p.connect()).publicKey.toString();render()},"Wallet terhubung")}
+function disconnect(){act(async()=>{try{await prov()?.disconnect()}catch{}S.pk=null;if(S.me.user.wallet)await api("/wallet/unlink","POST");await refresh()})}
+function linkWallet(){act(async()=>{const {nonce,message}=await api("/wallet/nonce","POST",{wallet:S.pk});
+  const {signature}=await prov().signMessage(new TextEncoder().encode(message),"utf8");
+  await api("/wallet/link","POST",{wallet:S.pk,nonce,signature:btoa(String.fromCharCode(...signature))});await refresh()},"Wallet terverifikasi")}
+function anchor(txId,ref){act(async()=>{const p=prov();if(!p?.publicKey)await p.connect();if(p.publicKey.toString()!==S.me.user.wallet)throw new Error("Wallet Phantom berbeda dari yang terverifikasi");
+  const {PublicKey,Transaction,TransactionInstruction,Connection,clusterApiUrl}=window.solanaWeb3,c=new Connection(clusterApiUrl("devnet"),"confirmed"),owner=new PublicKey(S.me.user.wallet);
+  if((await c.getBalance(owner))<20000)throw new Error("Saldo SOL devnet kurang. Isi di faucet.solana.com (pilih Devnet).");
+  const tx=new Transaction().add(new TransactionInstruction({keys:[{pubkey:owner,isSigner:true,isWritable:true}],programId:new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"),data:new TextEncoder().encode("NESCAFE|"+ref)}));
+  tx.feePayer=owner;const bh=await c.getLatestBlockhash("confirmed");tx.recentBlockhash=bh.blockhash;
+  const signed=await p.signTransaction(tx),sig=await c.sendRawTransaction(signed.serialize());await c.confirmTransaction({signature:sig,...bh},"confirmed");
+  await api("/chain/confirm","POST",{txId,signature:sig});await refresh()},"Tercatat di Solana Devnet")}
+
+function ai(){return `<div class="c"><small>AI berbasis Groq + RAG (jawaban dari knowledge base)</small>${S.info.ai?"":`<p class="w">Groq belum dikonfigurasi: isi GROQ_API_KEY di file .env lalu jalankan ulang server.</p>`}
+${S.chat.map(m=>`<div class="m ${m.w}">${esc(m.t)}${m.s?.length?`<br><small>Sumber: ${m.s.map(esc).join(", ")}</small>`:""}</div>`).join("")}${S.busy?"<p>Mengetik…</p>":""}
+<input id="q" maxlength="500" placeholder="Tanya soal poin, hadiah, wallet…" onkeydown="if(event.key==='Enter')ask()"><button class="b" onclick="ask()">Kirim</button> <button class="s" onclick="S.chat=[];render()">Percakapan baru</button></div>`}
+async function ask(){const q=$("#q").value.trim();if(!q)return;S.chat.push({w:"me",t:q});S.busy=1;render();
+  try{const r=await api("/ai/tanya","POST",{question:q});S.chat.push({w:"ai",t:r.answer,s:r.sources})}catch(e){S.chat.push({w:"ai",t:"Error: "+e.message})}S.busy=0;render()}
+
+const rowBtns=(k,id)=>`<button class="s" onclick="editItem('${k}','${id}')">Edit</button> <button class="s" style="color:#e2001a" onclick="delItem('${k}','${id}')">Hapus</button>`;
+function editItem(k,id){S.edit={kind:k,id};render();document.getElementById("f-"+k)?.scrollIntoView({behavior:"smooth"})}
+function save(kind,body){const e=S.edit&&S.edit.kind===kind;act(async()=>{await api(e?`/admin/${kind}/${S.edit.id}`:`/admin/${kind}`,e?"PUT":"POST",body);S.edit=null;await refresh()},e?"Perubahan disimpan":"Berhasil ditambahkan")}
+function delItem(k,id){if(confirm("Hapus permanen data ini? Tindakan tidak bisa dibatalkan."))act(async()=>{await api(`/admin/${k}/${id}`,"DELETE");if(S.edit&&S.edit.id===id)S.edit=null;await refresh()},"Dihapus")}
+function admin(){const a=S.admin;if(!a){act(async()=>{S.admin=await api("/admin/data");render()});return "<p>Memuat…</p>"}
+const val=(id)=>$("#"+id).value, post=(p,b,ok)=>act(async()=>{await api(p,"POST",b);await refresh()},ok);window.post=post;window.val=val;const ed=(k,l)=>S.edit&&S.edit.kind===k?(a[l].find(x=>x.id===S.edit.id)||{}):{},rw=ed("reward","rewards"),pm=ed("promo","promos"),kb=ed("knowledge","knowledge"),E=(k)=>S.edit&&S.edit.kind===k&&S.edit.id;
+return `<div class="g">${Object.entries(a.stats).map(([k,v])=>`<div class="c">${k.replace(/_/g," ")}<div class="big">${v}</div></div>`).join("")}</div>
+<div class="c"><h3>Input pembelian (1 poin / Rp1.000)</h3><input id="pe" placeholder="Email pelanggan"><input id="pa" type="number" placeholder="Nominal (Rp)">
+<button class="b" onclick="post('/admin/purchase',{email:val('pe'),amount:val('pa')},'Disimpan')">Simpan</button>
+${a.purchases.map(p=>`<div class="row"><span>${esc(p.email)} · ${rp(p.amount)} · ${p.points} poin · <span class="tag">${p.status}</span></span>${p.status==="menunggu"?`<span><button class="b" onclick="post('/admin/purchase/${p.id}/verify',{},'Poin diberikan')">Verifikasi</button> <button class="s" onclick="post('/admin/purchase/${p.id}/reject',{})">Tolak</button></span>`:""}</div>`).join("")}</div>
+<div class="c"><h3>Penukaran</h3>${a.redemptions.map(r=>`<div class="row"><span>${esc(r.reward_name)} · ${r.points_used} poin · <span class="tag">${r.status}</span></span><span>${["menunggu","disetujui"].includes(r.status)?["disetujui","ditolak","selesai"].map(s=>`<button class="s" onclick="post('/admin/redemption/${r.id}/${s}',{})">${s}</button>`).join(" "):""}</span></div>`).join("")||"Belum ada."}</div>
+<div class="c" id="f-reward"><h3>Hadiah ${E("reward")?"(mode edit)":""}</h3><input id="rn" placeholder="Nama" value="${esc(rw.name||"")}"><input id="rd" placeholder="Deskripsi" value="${esc(rw.description||"")}"><input id="rpt" type="number" placeholder="Harga poin" value="${rw.points_required??""}"><input id="rs" type="number" placeholder="Stok" value="${rw.stock??""}">
+<button class="b" onclick="save('reward',{name:val('rn'),description:val('rd'),points_required:val('rpt'),stock:val('rs')})">${E("reward")?"Simpan perubahan":"Tambah"}</button>${E("reward")?` <button class="s" onclick="S.edit=null;render()">Batal</button>`:""}
+${a.rewards.map(r=>`<div class="row"><span>${esc(r.name)} · ${r.points_required} poin · stok ${r.stock} · ${r.is_active?"aktif":"nonaktif"}</span><span><button class="s" onclick="post('/admin/toggle/reward/${r.id}',{})">Aktif/nonaktif</button> ${rowBtns("reward",r.id)}</span></div>`).join("")}</div>
+<div class="c" id="f-promo"><h3>Promosi ${E("promo")?"(mode edit)":""}</h3><input id="pt" placeholder="Judul" value="${esc(pm.title||"")}"><input id="pd" placeholder="Deskripsi" value="${esc(pm.description||"")}">
+<button class="b" onclick="save('promo',{title:val('pt'),description:val('pd')})">${E("promo")?"Simpan perubahan":"Tambah"}</button>${E("promo")?` <button class="s" onclick="S.edit=null;render()">Batal</button>`:""}
+${a.promos.map(p=>`<div class="row"><span>${esc(p.title)} · ${p.is_active?"aktif":"nonaktif"}</span><span><button class="s" onclick="post('/admin/toggle/promo/${p.id}',{})">Aktif/nonaktif</button> ${rowBtns("promo",p.id)}</span></div>`).join("")}</div>
+<div class="c" id="f-knowledge"><h3>Knowledge Base AI ${E("knowledge")?"(mode edit)":""}</h3><input id="kt" placeholder="Judul" value="${esc(kb.title||"")}"><input id="kc" placeholder="Kategori" value="${esc(kb.category||"")}"><textarea id="kx" rows="3" placeholder="Isi dokumen">${esc(kb.content||"")}</textarea>
+<button class="b" onclick="save('knowledge',{title:val('kt'),category:val('kc'),content:val('kx')})">${E("knowledge")?"Simpan perubahan":"Tambah"}</button>${E("knowledge")?` <button class="s" onclick="S.edit=null;render()">Batal</button>`:""}
+${a.knowledge.map(k=>`<div class="row"><span>${esc(k.title)} <small>${esc(k.category)}</small> · ${k.is_active?"aktif":"nonaktif"}</span><span><button class="s" onclick="post('/admin/toggle/knowledge/${k.id}',{})">Aktif/nonaktif</button> ${rowBtns("knowledge",k.id)}</span></div>`).join("")}</div>
+<div class="c"><h3>Pelanggan</h3>${a.users.map(u=>`<div class="row"><span>${esc(u.name)} · ${esc(u.email)} · ${u.role}</span><span>${u.balance} poin · ${u.wallet?esc(u.wallet.slice(0,8))+"… ✓":"tanpa wallet"}</span></div>`).join("")}</div>
+<div class="c"><h3>Audit trail (30 terakhir)</h3>${a.audit.map(l=>`<div class="row"><small>${new Date(l.at).toLocaleString("id-ID")} · ${esc(l.action)} · ${esc(l.detail||"")}</small></div>`).join("")||"Kosong."}</div>`}
+
+function render(){const app=$("#app");if(!S.token||!S.me){app.innerHTML=login();return}
+const tabs=[["home","Beranda"],["rw","Hadiah"],["wl","Wallet"],["ai","AI Assistant"],...(S.me.user.role==="admin"?[["admin","Admin"]]:[])];
+const keep=document.activeElement?.id,val=keep?document.activeElement.value:"";
+app.innerHTML=`<nav><b>NESCAFÉ</b>${tabs.map(([k,n])=>`<button class="${S.tab===k?"on":""}" onclick="S.tab='${k}';S.admin=null;S.edit=null;render()">${n}</button>`).join("")}<button onclick="logout()">Keluar (${esc(S.me.user.name)})</button></nav>
+<main>${{home,rw:rewards,wl:wallet,ai,admin}[S.tab]()}<p class="w">Prototype untuk pembelajaran. Data dummy. Solana Devnet, tanpa dana nyata.</p></main>`;
+if(keep&&$("#"+keep)){$("#"+keep).value=val;$("#"+keep).focus()}}
+boot();
+</script></body></html>
